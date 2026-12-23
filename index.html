@@ -551,7 +551,7 @@ function vSet(){const left=S.income-fixedSum(S.fixed)-S.saving-S.living;
  ${f('remind','며칠 전에 알려줄까요?',S.remind)}<button class="btn alt" data-act="ics" style="width:100%;margin-top:10px">📅 폰 캘린더에 알림 넣기</button><p class="mute">파일을 열면 매달 반복 일정과 알림이 캘린더에 들어가요.</p></section>
  <section class="card"><h2>🚩 목표</h2><p class="mute">이모지 · 이름 · 목표 금액 · 언제까지 · 내 몫(%)</p>${listEd('goals','2.6em minmax(0,1fr) 6.5em',[['e','이모지'],['name','이름'],['target','목표 금액','n'],['due','언제까지','m'],['mypct','내 몫 %','d']])}<p class="mute">목표를 바꾸면 공유 코드로 배우자 앱에도 맞춰져요.</p></section>
  <section class="card"><h2>💎 내 자산</h2>${listEd('assets','minmax(0,1fr) 8em',[['name','통장 이름'],['amt','잔액','n']])}</section>
- <section class="card"><h2>🗂️ 백업</h2><div class="hint">기록은 <b>이 폰의 이 앱 안에만</b> 있어요. 앱을 새로 고쳐도 그대로지만, 홈 화면 아이콘을 지우거나 Safari·Chrome에서 따로 열면 다른 칸이라 비어 보여요. 그래서 일주일에 한 번 백업 파일을 저장해 두세요.</div>
+ <section class="card"><h2>🗂️ 백업</h2><div class="hint">기록은 <b>이 폰의 이 앱 안에만</b> 있어요. 앱을 새로 고쳐도 그대로지만, 홈 화면 아이콘을 지우거나 Safari·Chrome에서 따로 열면 다른 칸이라 비어 보여요. 알림 카드가 뜨면 한 번 눌러 백업 파일을 저장해 두세요.</div>
  <p class="mute">마지막 백업: ${S.lastBackup?esc(S.lastBackup):'아직 없음'}</p>
  <button class="btn pink" data-act="bfile" style="width:100%">💾 백업 파일 저장하기</button>
  <div class="row wrap" style="margin-top:10px"><button class="btn alt grow" data-act="restore">백업 되살리기</button><button class="btn alt grow" data-act="backup">백업 코드로 보기</button></div><div id="bk"></div>
@@ -562,7 +562,7 @@ async function backupFile(){const code=enc({t:'backup',s:S}),d=today(),name=`태
  let ok=false;try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});ok=true}}catch(e){if(e.name==='AbortError')return}
  if(!ok)await download(name,code,'text/plain');
  S.lastBackup=d;S.lastBackupN=S.tx.length;save();render();toast('백업 파일을 저장했어요! 파일 앱이나 나에게 카톡으로 보관해요')}
-function backupNag(){if(!S.tx.length||S.lastBackupN===S.tx.length)return '';const days=S.lastBackup?Math.round((pd(today())-pd(S.lastBackup))/864e5):null;if(days!==null&&days<7)return '';
+function backupNag(){if(!S.tx.length||S.lastBackupN===S.tx.length)return '';const days=S.lastBackup?Math.round((pd(today())-pd(S.lastBackup))/864e5):null;if(days!==null&&days<3&&S.tx.length-S.lastBackupN<20)return '';
  return `<section class="card" style="border-color:var(--coral)"><h2>💾 ${days===null?'아직 백업이 없어요':'백업한 지 '+days+'일 됐어요'}</h2><p class="mute">기록 ${S.tx.length}개를 지키려면 백업 파일을 저장해 두세요.</p><button class="btn pink" data-act="bfile" style="width:100%">지금 백업하기</button></section>`}
 function ics(){const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//donmoa//KO','CALSCALE:GREGORIAN','X-WR-CALNAME:태안살자 고정지출'],st=new Date().toISOString().replace(/[-:]|\.\d+/g,''),R=Math.max(0,S.remind|0);
  S.fixed.forEach(f=>{const day=f.day||1,d=nextDue(day).d,ds=dstr(d).replace(/-/g,'');
