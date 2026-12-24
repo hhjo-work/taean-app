@@ -209,7 +209,7 @@ function guess(m,hint=''){const s=norm(m);
 /* ---------- 저장 ---------- */
 const KEY='donmoa_v1';let S=null,memOnly=false;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){memOnly=true}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){memOnly=true}cloudSoon()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){memOnly=true}cloudSoon();famSoon()}
 try{navigator.storage?.persist?.()}catch(e){}
 function blank(name){return{v:1,me:{name:name||'나',char:'mugung'},partnerName:'',income:0,allowance:300000,livingBudget:0,fmon:{},lastBackup:'',lastBackupN:0,potRules:{},saving:0,living:0,remind:3,fixed:[],assets:[],goals:[],goalsAt:'',mine:{},tx:[],rules:{},partner:null,warned:{},paid:{},created:today()}}
 function fix(){const nb=S.livingBudget===undefined;for(const k in blank())if(S[k]===undefined)S[k]=blank()[k];if(nb&&!S.livingBudget)S.livingBudget=S.living||0}
@@ -530,12 +530,54 @@ function vGoal(){const P=S.partner,myA=S.assets.reduce((a,x)=>a+num(x.amt),0),pA
 function mineModal(){openModal(`<h2>✏️ 내가 모은 돈</h2><p class="mute">목표별로 지금까지 내가 모은 돈을 적어요.</p>${S.goals.map(g=>`<label>${esc(g.e)} ${esc(g.name)}<input inputmode="numeric" class="money" data-g="${g.id}" value="${S.mine[g.id]?comma(S.mine[g.id]):''}"></label>`).join('')}
  <button class="btn" id="m-ok" style="width:100%;margin-top:14px">저장</button>`,m=>m.querySelector('#m-ok').addEventListener('click',()=>{m.querySelectorAll('[data-g]').forEach(i=>S.mine[i.dataset.g]=num(i.value));save();closeModal();render()}))}
 const SHOPT=[['promise','💰 월급과 약속 금액 (모을 돈·생활비)'],['fixed','📌 우리집 고정지출 (이번 달 관리비 포함)'],['living','🏠 생활비로 쓴 돈 합계 (분류별, 이번 달·지난달)'],['goals','🚩 목표와 내가 모은 돈'],['assets','💎 내 자산(통장 잔액)']];
-function shareModal(){openModal(`<h2>💌 공유 코드 만들기</h2><p class="mute">무엇을 보낼까요? 🎈 용돈으로 쓴 돈과 하나하나의 지출 기록은 절대 보내지 않아요.</p>${SHOPT.map(([k,l])=>`<label class="row" style="gap:10px"><input type="checkbox" data-o="${k}" checked style="width:22px;min-height:22px">${l}</label>`).join('')}
- <button class="btn pink" id="s-ok" style="width:100%;margin-top:14px">동의하고 코드 만들기</button><div id="s-out"></div>`,m=>m.querySelector('#s-ok').addEventListener('click',()=>{const o={t:'share',name:S.me.name,char:S.me.char,at:new Date().toISOString()},on=k=>m.querySelector(`[data-o="${k}"]`).checked;
+
+function buildShare(on){const o={t:'share',name:S.me.name,char:S.me.char,at:new Date().toISOString()};
   if(on('promise')){o.income=S.income;o.saving=S.saving;o.living=S.living}
-  if(on('fixed')){if(!S.fixedAt){touchFixed();save()}o.fixed=S.fixed.map(({id,name,amt,day,e,vary,who})=>({id,name,amt,day,e,vary,who}));o.fixedAt=S.fixedAt;const ym=thisYM();o.fmonN={};S.fixed.forEach(f=>{const v=S.fmon[ym+'|'+f.id];if(v!=null)o.fmonN[f.name]=v});o.fmonYM=ym;o.fmonAt=S.fmonAt||''}
+  if(on('fixed')){o.fixed=S.fixed.map(({id,name,amt,day,e,vary,who})=>({id,name,amt,day,e,vary,who}));o.fixedAt=S.fixedAt||'';const ym=thisYM();o.fmonN={};S.fixed.forEach(f=>{const v=S.fmon[ym+'|'+f.id];if(v!=null)o.fmonN[f.name]=v});o.fmonYM=ym;o.fmonAt=S.fmonAt||''}
   if(on('living')){o.livingM={};for(const ym of [thisYM(),addYM(thisYM(),-1)]){const t={};txOf(ym).filter(x=>CAT[x.cat]?.b&&potOf(x)==='living').forEach(x=>t[x.cat]=(t[x.cat]||0)+x.amt);o.livingM[ym]=t}}
   if(on('goals')){o.mine=S.mine;o.goals=S.goals;o.goalsAt=S.goalsAt}if(on('assets'))o.assets=S.assets.map(({name,amt})=>({name,amt}));
+  return o}
+function applyShare(o){const P=S.partner&&S.partner.name===o.name?S.partner:{name:o.name};P.name=o.name;P.char=o.char;P.at=o.at;
+   for(const k of ['income','saving','living','mine','assets','livingM'])if(o[k]!==undefined)P[k]=o[k];delete P.fixed;
+   if(o.fixed&&o.fixedAt&&o.fixedAt>(S.fixedAt||'')){S.fixed=o.fixed.map(f=>{const mine=S.fixed.find(x=>norm(x.name)===norm(f.name));return {...f,id:mine?.id||f.id||uid()}});S.fixedAt=o.fixedAt}
+   if(o.fmonN&&(o.fmonAt||'')>(S.fmonAt||'')){for(const [n,v] of Object.entries(o.fmonN)){const f=S.fixed.find(x=>norm(x.name)===norm(n));if(f)S.fmon[o.fmonYM+'|'+f.id]=v}S.fmonAt=o.fmonAt}
+   if(o.goals&&(o.goalsAt||'')>(S.goalsAt||'')){S.goals=o.goals;S.goalsAt=o.goalsAt}
+   S.partner=P;if(!S.partnerName)S.partnerName=o.name}
+
+/* ---------- 두 폰 자동 연동 (Firebase, 가족 비밀번호로 암호화) ---------- */
+const FB={apiKey:'',projectId:''};const FK='donmoa_fk',FR='donmoa_fr',FH='donmoa_fh';
+const fbOk=()=>!!(FB.apiKey&&FB.projectId),famOn=()=>fbOk()&&!!localStorage.getItem(FK)&&!!localStorage.getItem(FH);
+async function famDerive(pw){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw.normalize('NFC')),'PBKDF2',false,['deriveBits']);const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('taean-family-v1'),iterations:300000,hash:'SHA-256'},k,512));return {key:bits.slice(0,32),hid:[...bits.slice(32)].map(b=>b.toString(16).padStart(2,'0')).join('')}}
+async function famKey(){return crypto.subtle.importKey('raw',b64d(localStorage.getItem(FK)),'AES-GCM',false,['encrypt','decrypt'])}
+async function seal(o){const k=await famKey(),iv=crypto.getRandomValues(new Uint8Array(12)),d=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(o))));const a=new Uint8Array(12+d.length);a.set(iv);a.set(d,12);return b64e(a)}
+async function unseal(x){const k=await famKey(),u=b64d(x);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},k,u.slice(12))))}
+let fbTok=null,fbExp=0;
+async function fbToken(){if(fbTok&&fbExp>Date.now())return fbTok;const rt=localStorage.getItem(FR);let r;
+ if(rt){r=await fetch(`https://securetoken.googleapis.com/v1/token?key=${FB.apiKey}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(rt)});if(r.ok){const j=await r.json();fbTok=j.id_token;fbExp=Date.now()+(+j.expires_in-60)*1000;localStorage.setItem(FR,j.refresh_token);return fbTok}}
+ r=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FB.apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true})});if(!r.ok)throw new Error('auth');const j=await r.json();fbTok=j.idToken;fbExp=Date.now()+(+j.expiresIn-60)*1000;localStorage.setItem(FR,j.refreshToken);return fbTok}
+const docUrl=()=>`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/households/${localStorage.getItem(FH)}`;
+const fieldOf=n=>'p_'+[...new TextEncoder().encode(n)].map(b=>b.toString(16).padStart(2,'0')).join('');
+const ALL=()=>true;let famT=null,famBusy=false,famLast='';
+function famSoon(){if(!S||!famOn())return;clearTimeout(famT);famT=setTimeout(()=>famPush(),3000)}
+async function famPush(){if(famBusy||!S||!famOn())return;const o=buildShare(ALL),cmp=JSON.stringify({...o,at:0});if(cmp===famLast)return;famBusy=true;
+ try{const f=fieldOf(S.me.name),r=await fetch(docUrl()+'?updateMask.fieldPaths='+f,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await fbToken()},body:JSON.stringify({fields:{[f]:{stringValue:await seal(o)}}})});
+  if(!r.ok)throw new Error('http '+r.status);famLast=cmp;S.famSync=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}catch(e){S&&(S.famErr=String(e.message||e))}finally{famBusy=false}}
+async function famPull(loud){if(!S||!famOn())return false;try{const r=await fetch(docUrl(),{headers:{Authorization:'Bearer '+await fbToken()}});if(r.status===404){if(loud)toast('아직 배우자 정보가 없어요. 배우자 폰에서도 연결해 주세요');return false}if(!r.ok)throw new Error('http '+r.status);
+  const d=await r.json(),me=fieldOf(S.me.name);let changed=false;
+  for(const [k,v] of Object.entries(d.fields||{})){if(k===me||!k.startsWith('p_'))continue;let o;try{o=await unseal(v.stringValue)}catch(e){if(loud)toast('가족 비밀번호가 서로 달라요');continue}
+   if(o.name===S.me.name)continue;if(S.partner?.name===o.name&&S.partner.at===o.at)continue;applyShare(o);changed=true}
+  S.famSync=new Date().toISOString();S.famErr='';if(changed){save();if($('#modal').hidden)render()}else{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}if(loud)toast(changed?'배우자 정보를 받아왔어요! 🔄':'이미 최신이에요 🔄');return changed}
+ catch(e){S.famErr=String(e.message||e);if(loud)toast('연동을 못 했어요. 인터넷을 확인해 주세요');return false}}
+async function famConnect(pw){const {key,hid}=await famDerive(pw);localStorage.setItem(FK,b64e(key));localStorage.setItem(FH,hid);famLast='';await famPull(false);await famPush();render();toast(S.famErr?'연결은 했는데 저장소에 못 닿았어요. 설정을 확인해 주세요':'자동 연동을 켰어요! 🔄')}
+function famOff(){[FK,FH].forEach(k=>localStorage.removeItem(k));famLast='';render()}
+function famCard(){if(!fbOk())return '';if(!famOn())return `<section class="card"><h2>🔄 우리집 자동 연동</h2><p class="mute">켜면 월급·약속 금액·우리집 고정지출·목표·자산·생활비 합계가 배우자 폰과 저절로 맞춰져요. 🎈 용돈 지출과 하나하나의 기록은 올라가지 않아요.</p>
+ <label>가족 비밀번호 (두 사람이 똑같이, 8자 이상)<input type="password" id="fm-pw" autocomplete="new-password"></label><label>한 번 더<input type="password" id="fm-pw2" autocomplete="new-password"></label>
+ <div class="hint">이 비밀번호로 폰에서 먼저 잠근 뒤 올려요. 저장소 주인(구글)도 내용을 못 봐요. 잊으면 다시 정해서 두 폰에 새로 넣으면 돼요.</div><button class="btn pink" data-act="famon" style="width:100%;margin-top:10px">연동 켜기</button><p class="mute" id="fm-msg"></p></section>`;
+ return `<section class="card"><h2>🔄 우리집 자동 연동 <span class="ok">켜짐</span></h2><p class="mute">마지막 연동: ${S.famSync?esc(new Date(S.famSync).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})):'아직 없음'}${S.partner?` · ${esc(S.partner.name)} 정보 ${esc((S.partner.at||'').slice(5,16).replace('T',' '))}`:''}</p>${S.famErr?`<div class="hint">⚠️ 마지막 연동이 안 됐어요 (${esc(S.famErr)})</div>`:''}
+ <div class="row" style="margin-top:8px"><button class="btn grow" data-act="famsync">지금 맞추기</button><button class="btn alt" data-act="famoff">끄기</button></div></section>`}
+function famBoot(){if(!famOn())return;famPull(false);setInterval(()=>{if(document.visibilityState==='visible')famPull(false)},60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')famPull(false)})}
+function shareModal(){openModal(`<h2>💌 공유 코드 만들기</h2><p class="mute">무엇을 보낼까요? 🎈 용돈으로 쓴 돈과 하나하나의 지출 기록은 절대 보내지 않아요.</p>${SHOPT.map(([k,l])=>`<label class="row" style="gap:10px"><input type="checkbox" data-o="${k}" checked style="width:22px;min-height:22px">${l}</label>`).join('')}
+ <button class="btn pink" id="s-ok" style="width:100%;margin-top:14px">동의하고 코드 만들기</button><div id="s-out"></div>`,m=>m.querySelector('#s-ok').addEventListener('click',()=>{const on=k=>m.querySelector(`[data-o="${k}"]`).checked,o=buildShare(on);
   showCode(m.querySelector('#s-out'),enc(o),'태안살자 공유 코드예요. 앱의 목표 탭 > 받은 코드 넣기에 붙여넣어 줘!')}))}
 function showCode(box,code,msg){box.innerHTML=`<textarea class="code" readonly id="c-txt">${esc(code)}</textarea><div class="row" style="margin-top:8px"><button class="btn grow" id="c-copy">복사하기</button>${navigator.share?'<button class="btn alt grow" id="c-share">보내기</button>':''}</div><p class="mute" id="c-msg">복사해서 카톡으로 보내 주세요.</p>`;
  box.querySelector('#c-copy').addEventListener('click',async()=>{const t=box.querySelector('#c-txt');try{await navigator.clipboard.writeText(code);box.querySelector('#c-msg').textContent='복사했어요! ✓'}catch(e){t.select();box.querySelector('#c-msg').textContent='코드를 길게 눌러 복사해 주세요.'}});
@@ -549,12 +591,7 @@ function receiveModal(){openModal(`<h2>📨 받은 코드 넣기</h2><textarea i
   if(o.name===S.me.name){out.innerHTML='<p class="mute">내가 만든 코드예요. 상대방 코드를 넣어 주세요.</p>';return}
   const L=[];if(o.saving!=null)L.push(`💰 월급 ${o.income!=null?man(o.income):'?'} · 모을 돈 ${man(o.saving)} · 생활비 ${man(o.living)}`);if(o.fixed)L.push(`📌 우리집 고정지출 ${o.fixed.length}개 (${man(fixedSum(o.fixed))})${o.fixedAt&&(o.fixedAt>(S.fixedAt||''))?' → 내 목록을 이걸로 맞춰요':o.fixedAt===S.fixedAt?' (이미 같아요)':' (내 목록이 더 최신이라 그대로 둬요)'}`);if(o.livingM)L.push(`🏠 생활비 합계 ${man(Object.values(o.livingM[thisYM()]||{}).reduce((a,b)=>a+b,0))} (이번 달)`);if(o.goals)L.push(`🚩 목표 ${o.goals.length}개와 모은 돈`);if(o.assets)L.push(`💎 자산 ${o.assets.length}개 (${man(o.assets.reduce((a,x)=>a+num(x.amt),0))})`);
   out.innerHTML=`<div class="hint"><b>${esc(o.name)}</b>님이 보낸 정보 (${esc((o.at||'').slice(0,10))})<br>${L.map(esc).join('<br>')}</div><button class="btn pink" id="r-ok" style="width:100%;margin-top:10px">내 앱에 반영하기</button>`;
-  out.querySelector('#r-ok').addEventListener('click',()=>{const P=S.partner&&S.partner.name===o.name?S.partner:{name:o.name};P.name=o.name;P.char=o.char;P.at=o.at;
-   for(const k of ['income','saving','living','mine','assets','livingM'])if(o[k]!==undefined)P[k]=o[k];delete P.fixed;
-   if(o.fixed&&o.fixedAt&&o.fixedAt>(S.fixedAt||'')){S.fixed=o.fixed.map(f=>{const mine=S.fixed.find(x=>norm(x.name)===norm(f.name));return {...f,id:mine?.id||f.id||uid()}});S.fixedAt=o.fixedAt}
-   if(o.fmonN&&(o.fmonAt||'')>(S.fmonAt||'')){for(const [n,v] of Object.entries(o.fmonN)){const f=S.fixed.find(x=>norm(x.name)===norm(n));if(f)S.fmon[o.fmonYM+'|'+f.id]=v}S.fmonAt=o.fmonAt}
-   if(o.goals&&(o.goalsAt||'')>(S.goalsAt||'')){S.goals=o.goals;S.goalsAt=o.goalsAt}
-   S.partner=P;if(!S.partnerName)S.partnerName=o.name;save();closeModal();render();toast(o.name+'님 정보를 반영했어요!')})}))}
+  out.querySelector('#r-ok').addEventListener('click',()=>{applyShare(o);save();closeModal();render();toast(o.name+'님 정보를 반영했어요!')})}))}
 
 /* ---------- 설정 ---------- */
 
@@ -572,7 +609,7 @@ function vSet(){const myFx=S.fixed.reduce((t,f)=>t+(whoOf(f)===S.me.name?fAmt(f)
  ${f('remind','며칠 전에 알려줄까요?',S.remind)}<button class="btn alt" data-act="receive" style="width:100%;margin-top:10px">📋 고정지출 코드 넣기</button><button class="btn alt" data-act="ics" style="width:100%;margin-top:10px">📅 폰 캘린더에 알림 넣기</button><p class="mute">파일을 열면 매달 반복 일정과 알림이 캘린더에 들어가요.</p></section>
  <section class="card"><h2>🚩 목표</h2><p class="mute">이모지 · 이름 · 목표 금액 · 언제까지 · 내 몫(%)</p>${listEd('goals','2.6em minmax(0,1fr) 6.5em',[['e','이모지'],['name','이름'],['target','목표 금액','n'],['due','언제까지','m'],['mypct','내 몫 %','d']])}<p class="mute">목표를 바꾸면 공유 코드로 배우자 앱에도 맞춰져요.</p></section>
  <section class="card"><h2>💎 내 자산</h2>${listEd('assets','minmax(0,1fr) 8em',[['name','통장 이름'],['amt','잔액','n']])}</section>
- ${cloudCard()}
+ ${famCard()}${cloudCard()}
  <section class="card"><h2>🗂️ 백업 파일</h2><div class="hint">기록은 <b>이 폰의 이 앱 안에만</b> 있어요. 앱을 새로 고쳐도 그대로지만, 홈 화면 아이콘을 지우거나 Safari·Chrome에서 따로 열면 다른 칸이라 비어 보여요. 알림 카드가 뜨면 한 번 눌러 백업 파일을 저장해 두세요.</div>
  <p class="mute">마지막 백업: ${S.lastBackup?esc(S.lastBackup):'아직 없음'}</p>
  <button class="btn pink" data-act="bfile" style="width:100%">💾 백업 파일 저장하기</button>
@@ -659,7 +696,9 @@ const ACT={
  ics:()=>{if(!S.fixed.length)return toast('고정지출을 먼저 넣어 주세요');download('donmoa-fixed.ics',ics(),'text/calendar')},
  bfile:()=>backupFile(),
  clon:()=>{const a=$('#cl-pw').value,b=$('#cl-pw2').value;if(a.length<6){$('#cl-msg').textContent='비밀번호는 6자 이상이에요.';return}if(a!==b){$('#cl-msg').textContent='두 비밀번호가 달라요.';return}$('#cl-msg').textContent='준비 중…';cloudOn(a)},
- clpush:()=>cloudPush(true),cloff:()=>cloudOff(),clrestore:()=>{if(token())cloudRestoreUI();else gAuth('restore')},
+ clpush:()=>cloudPush(true),
+ famon:()=>{const a=$('#fm-pw').value,b=$('#fm-pw2').value;if(a.length<8){$('#fm-msg').textContent='8자 이상으로 정해 주세요.';return}if(a!==b){$('#fm-msg').textContent='두 비밀번호가 달라요.';return}$('#fm-msg').textContent='잠그는 중… (몇 초 걸려요)';famConnect(a)},
+ famsync:async()=>{famLast='';await famPush();await famPull(true)},famoff:()=>famOff(),cloff:()=>cloudOff(),clrestore:()=>{if(token())cloudRestoreUI();else gAuth('restore')},
  backup:()=>showCode($('#bk'),enc({t:'backup',s:S}),'태안살자 백업 코드'),
  restore:()=>openModal(`<h2>💾 백업 되살리기</h2><p class="mute">저장해 둔 백업 파일을 고르거나, 백업 코드를 붙여넣어요. 지금 앱 내용이 백업으로 바뀌어요.</p><input type="file" id="b-file" accept=".txt,.json,text/plain"><textarea id="b-code" placeholder="또는 DM1. 로 시작하는 백업 코드" style="margin-top:8px"></textarea><button class="btn pink" id="b-ok" style="width:100%;margin-top:10px">되돌리기</button><p id="b-msg" class="mute"></p>`,m=>m.querySelector('#b-ok').addEventListener('click',async()=>{const bf=m.querySelector('#b-file').files[0];const o=dec(bf?await bf.text():m.querySelector('#b-code').value);if(!o||o.t!=='backup'){m.querySelector('#b-msg').textContent='백업 코드가 아니에요.';return}S=o.s;fix();save();closeModal();render();toast('백업을 되살렸어요!')})),
  resetup:()=>openModal(`<h2>시작 코드 다시 넣기</h2><p class="mute">고정지출·목표·계획이 코드 내용으로 바뀌어요. 지출 기록은 그대로예요.</p><textarea id="u-code"></textarea><button class="btn pink" id="u-ok" style="width:100%;margin-top:10px">바꾸기</button><p id="u-msg" class="mute"></p>`,m=>m.querySelector('#u-ok').addEventListener('click',()=>{const o=dec(m.querySelector('#u-code').value);if(!o||o.t!=='setup'){m.querySelector('#u-msg').textContent='시작 코드가 아니에요.';return}applySetup(o);closeModal();render()})),
@@ -678,7 +717,7 @@ document.addEventListener('change',e=>{const el=e.target;
   else if(['amt','target'].includes(k))it[k]=num(v);else if(k==='day')it[k]=Math.min(31,Math.max(1,num(v)||1));else it[k]=v;
   if(el.dataset.ed==='goals')S.goalsAt=new Date().toISOString();if(el.dataset.ed==='fixed')touchFixed();save();return}
  if(el.dataset.set){const k=el.dataset.set;if(k==='name')S.me.name=el.value.trim()||S.me.name;else if(k==='partnerName')S.partnerName=el.value.trim();else S[k]=num(el.value);save();if(['income','saving','living','allowance','livingBudget'].includes(k))render()}});
-render();cloudBoot();
+render();cloudBoot();famBoot();
 }
 </script>
 </body>
