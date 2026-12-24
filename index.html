@@ -211,7 +211,7 @@ const KEY='donmoa_v1';let S=null,memOnly=false;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){memOnly=true}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){memOnly=true}cloudSoon()}
 try{navigator.storage?.persist?.()}catch(e){}
-function blank(name){return{v:1,me:{name:name||'나',char:'mugung'},partnerName:'',income:0,allowance:300000,livingBudget:0,lastBackup:'',lastBackupN:0,potRules:{},saving:0,living:0,remind:3,fixed:[],assets:[],goals:[],goalsAt:'',mine:{},tx:[],rules:{},partner:null,warned:{},paid:{},created:today()}}
+function blank(name){return{v:1,me:{name:name||'나',char:'mugung'},partnerName:'',income:0,allowance:300000,livingBudget:0,fmon:{},lastBackup:'',lastBackupN:0,potRules:{},saving:0,living:0,remind:3,fixed:[],assets:[],goals:[],goalsAt:'',mine:{},tx:[],rules:{},partner:null,warned:{},paid:{},created:today()}}
 function fix(){const nb=S.livingBudget===undefined;for(const k in blank())if(S[k]===undefined)S[k]=blank()[k];if(nb&&!S.livingBudget)S.livingBudget=S.living||0}
 if(S)fix();
 
@@ -226,7 +226,8 @@ const potOf=t=>t.pot||(MINE.has(t.cat)?'mine':'living');
 const POT={living:['🏠','생활비'],mine:['🎈','내 용돈']};
 const potGuess=(mer,cat)=>S.potRules[norm(mer)]||(MINE.has(cat)?'mine':'living');
 const spent=(ym,pot='mine')=>txOf(ym).filter(t=>CAT[t.cat]?.b&&potOf(t)===pot).reduce((a,t)=>a+t.amt,0);
-const fixedSum=L=>(L||[]).reduce((a,f)=>a+num(f.amt),0);
+const fAmt=(f,ym=thisYM())=>f.vary&&S.fmon?.[ym+'|'+f.id]!=null?S.fmon[ym+'|'+f.id]:num(f.amt);
+const fixedSum=L=>(L||[]).reduce((a,f)=>a+(S&&L===S.fixed?fAmt(f):num(f.amt)),0);
 function mood(){const al=S.allowance;if(!al)return 'happy';const sp=spent(thisYM()),p=sp/al;const d=new Date(),el=d.getDate()/dim(d.getFullYear(),d.getMonth()+1);
  if(p>1)return 'over';if(p>=.8)return 'worry';if(p>el*1.15&&p>.3)return 'ok';return 'happy'}
 const SAY={happy:['오늘도 알뜰! 최고예요','용돈 넉넉해요!','이대로만 가요~'],ok:['조금 빨라요, 천천히~','이번 주는 살살 써요'],worry:['앗! 용돈이 얼마 안 남았어요','꼭 필요한 것만 사요!'],over:['용돈 초과! 흑흑','HP 0! 이번 달은 집밥 모드']};
@@ -284,7 +285,8 @@ function vHome(){
  <div class="hp" role="img" aria-label="남은 용돈 ${Math.round(fr*100)}%"><i style="width:${fr*100}%;background:${col}"></i></div>
  <div class="stats"><div class="stat"><div class="k">🎈 오늘 쓸 수 있는 용돈</div><div class="v">${man(perDay)}</div></div><div class="stat"><div class="k">🎈 이번 달 용돈 쓴 돈</div><div class="v">${man(sp)}</div></div></div>
  ${lb||ls?`<div class="hplab" style="margin-top:14px"><span>🏠 생활비 HP</span><span>${lb?`${man(Math.max(0,lb-ls))} / ${man(lb)}`:`${man(ls)} 씀`}</span></div><div class="hp" role="img" aria-label="남은 생활비"><i style="width:${lfr*100}%;background:${lfr>.5?'#5f9e35':lfr>.2?'#ffb020':'#ff5e6c'}"></i></div>`:''}</section>
- <section class="card"><h2>📌 곧 나가는 돈</h2>${due.length?due.map(x=>{const done=S.paid[pk(x.f)];return `<button class="chip ${done?'done':x.dd<=S.remind?'hot':''}" data-act="paid" data-k="${esc(pk(x.f))}">${x.dd===0?'오늘':'D-'+x.dd} ${esc(x.f.e||'📌')} ${esc(x.f.name)} ${man(x.f.amt)}${done?' ✓':''}</button>`}).join(''):'<p class="mute">설정에서 고정지출을 넣어 주세요.</p>'}
+ <section class="card"><h2>📌 곧 나가는 돈</h2>${due.length?due.map(x=>{const done=S.paid[pk(x.f)];return `<button class="chip ${done?'done':x.dd<=S.remind?'hot':''}" data-act="paid" data-k="${esc(pk(x.f))}">${x.dd===0?'오늘':'D-'+x.dd} ${esc(x.f.e||'📌')} ${esc(x.f.name)} ${man(fAmt(x.f))}${done?' ✓':''}</button>`}).join(''):'<p class="mute">설정에서 고정지출을 넣어 주세요.</p>'}
+ ${S.fixed.some(f=>f.vary)?`<h3>✏️ 이번 달 금액 고치기</h3>${S.fixed.filter(f=>f.vary).map(f=>{const set=S.fmon[thisYM()+'|'+f.id]!=null;return `<button class="chip ${set?'':'hot'}" data-act="fmon" data-id="${esc(f.id)}">${esc(f.e||'📌')} ${esc(f.name)} ${man(fAmt(f))}${set?' ✓':' ✏️'}</button>`}).join('')}`:''}
  ${due.length?'<p class="mute" style="margin:8px 0 0">낸 것은 눌러서 ✓ 표시해요</p>':''}</section>
  ${cloudNag()}${S.cloud?.on?'':backupNag()}
  ${promiseCard()}
@@ -530,6 +532,8 @@ function showCode(box,code,msg){box.innerHTML=`<textarea class="code" readonly i
 function receiveModal(){openModal(`<h2>📨 받은 코드 넣기</h2><textarea id="r-code" placeholder="DM1. 로 시작하는 코드"></textarea><button class="btn" id="r-go" style="width:100%;margin-top:10px">확인하기</button><div id="r-out"></div>`,m=>m.querySelector('#r-go').addEventListener('click',()=>{const o=dec(m.querySelector('#r-code').value),out=m.querySelector('#r-out');
   if(!o){out.innerHTML='<p class="mute">코드를 읽지 못했어요. 전체를 다시 붙여넣어 주세요.</p>';return}
   if(o.t==='backup'){out.innerHTML='<p class="mute">백업 코드예요. 설정 > 백업에서 넣어 주세요.</p>';return}
+  if(o.t==='fixed'){out.innerHTML=`<div class="hint">고정지출 ${o.items.length}개<br>${o.items.map(f=>esc(f.e+' '+f.name+' '+man(f.amt)+(f.vary?' (매달 바뀜)':''))).join('<br>')}</div><p class="mute">이름이 같은 항목은 금액만 바뀌고, 없는 항목은 새로 들어가요.</p><button class="btn pink" id="r-fx" style="width:100%">내 고정지출에 넣기</button>`;
+   out.querySelector('#r-fx').addEventListener('click',()=>{let a=0,u=0;o.items.forEach(f=>{const e=S.fixed.find(x=>norm(x.name)===norm(f.name));if(e){Object.assign(e,{amt:f.amt,day:f.day||e.day,e:f.e||e.e,vary:!!f.vary});u++}else{S.fixed.push({id:uid(),e:f.e||'📌',name:f.name,amt:f.amt,day:f.day||25,vary:!!f.vary});a++}});save();closeModal();render();toast(`새로 ${a}개, 바뀐 것 ${u}개 넣었어요!`)});return}
   if(o.t==='setup'){out.innerHTML='<p class="mute">시작 코드예요. 설정 > 시작 코드 다시 넣기에서 써 주세요.</p>';return}
   if(o.name===S.me.name){out.innerHTML='<p class="mute">내가 만든 코드예요. 상대방 코드를 넣어 주세요.</p>';return}
   const L=[];if(o.saving!=null)L.push(`🤝 약속: 모을 돈 ${man(o.saving)}, 생활비 ${man(o.living)}`);if(o.fixed)L.push(`📌 고정지출 ${o.fixed.length}개 (${man(fixedSum(o.fixed))})`);if(o.goals)L.push(`🚩 목표 ${o.goals.length}개와 모은 돈`);if(o.assets)L.push(`💎 자산 ${o.assets.length}개 (${man(o.assets.reduce((a,x)=>a+num(x.amt),0))})`);
@@ -540,15 +544,15 @@ function receiveModal(){openModal(`<h2>📨 받은 코드 넣기</h2><textarea i
    S.partner=P;if(!S.partnerName)S.partnerName=o.name;save();closeModal();render();toast(o.name+'님 정보를 반영했어요!')})}))}
 
 /* ---------- 설정 ---------- */
-function listEd(key,cols,F){return `<div>${S[key].map((it,i)=>`<div class="lrow" style="grid-template-columns:${cols} 40px">${F.map(([k,l,tp])=>`<input aria-label="${l}" placeholder="${l}" data-ed="${key}" data-i="${i}" data-k="${k}" ${tp==='n'?'inputmode="numeric" class="money"':tp==='d'?'inputmode="numeric"':tp==='m'?'type="month"':''} value="${esc(k==='mypct'?(it.split?.[S.me.name]??50):tp==='n'?(it[k]?comma(it[k]):''):it[k]??'')}">`).join('')}<button class="x" data-act="delrow" data-key="${key}" data-i="${i}" aria-label="삭제">✕</button></div>`).join('')}<button class="btn alt sm" data-act="addrow" data-key="${key}" style="margin-top:6px">+ 추가</button></div>`}
+function listEd(key,cols,F){return `<div>${S[key].map((it,i)=>`<div class="lrow" style="grid-template-columns:${cols} 40px">${F.map(([k,l,tp])=>`<input aria-label="${l}" placeholder="${l}" data-ed="${key}" data-i="${i}" data-k="${k}" ${tp==='n'?'inputmode="numeric" class="money"':tp==='d'?'inputmode="numeric"':tp==='m'?'type="month"':tp==='c'?`type="checkbox" ${it[k]?'checked':''} style="width:24px;min-height:24px;justify-self:center"`:''} value="${esc(k==='mypct'?(it.split?.[S.me.name]??50):tp==='n'?(it[k]?comma(it[k]):''):it[k]??'')}">`).join('')}<button class="x" data-act="delrow" data-key="${key}" data-i="${i}" aria-label="삭제">✕</button></div>`).join('')}<button class="btn alt sm" data-act="addrow" data-key="${key}" style="margin-top:6px">+ 추가</button></div>`}
 function vSet(){const left=S.income-fixedSum(S.fixed)-S.saving-S.living;
  const f=(k,l,v,n=1)=>`<label>${l}<input data-set="${k}" ${n?'inputmode="numeric" class="money"':''} value="${esc(n?(v?comma(v):''):v)}"></label>`;
  return `<section class="card" style="margin-top:16px"><h2>🙂 나</h2>${f('name','내 이름',S.me.name,0)}${f('partnerName','배우자 이름',S.partnerName,0)}
  <p class="mute" style="margin-top:10px">캐릭터</p><div class="pick">${Object.keys(CH).map(k=>`<button data-act="char" data-k="${k}" aria-pressed="${k===ck(S.me.char)}">${charSVG(k,'happy','')}</button>`).join('')}</div></section>
  <section class="card"><h2>💸 매달 돈 계획</h2>${f('income','월 실수령액',S.income)}${f('saving','🐷 내가 모을 돈',S.saving)}${f('living','🤝 생활비로 보탤 돈',S.living)}${f('allowance','🎈 내 용돈 (커피·모임·경조사)',S.allowance)}${f('livingBudget','🏠 한 달 생활비 예산 (장보기·외식·아이 등)',S.livingBudget)}
  <div class="hint">월급 ${man(S.income)} − 고정지출 ${man(fixedSum(S.fixed))} − 모을 돈 ${man(S.saving)} − 생활비 ${man(S.living)} = <b>${man(left)}</b> 남아요.<br>${left<S.allowance?'⚠️ 용돈이 남는 돈보다 많아요. 같이 조정해 봐요.':'✓ 용돈을 이 안에서 정하면 돼요.'}</div></section>
- <section class="card"><h2>📌 고정지출</h2><p class="mute">이모지 · 이름 · 금액 · 매달 며칠</p>${listEd('fixed','2.6em minmax(0,1fr) 6.5em 3.2em',[['e','이모지'],['name','이름'],['amt','금액','n'],['day','날짜','d']])}
- ${f('remind','며칠 전에 알려줄까요?',S.remind)}<button class="btn alt" data-act="ics" style="width:100%;margin-top:10px">📅 폰 캘린더에 알림 넣기</button><p class="mute">파일을 열면 매달 반복 일정과 알림이 캘린더에 들어가요.</p></section>
+ <section class="card"><h2>📌 고정지출</h2><p class="mute">이모지 · 이름 · 금액 · 매달 며칠 · 변동(매달 금액이 바뀌면 체크)</p>${listEd('fixed','2.4em minmax(0,1fr) 6em 2.8em 2.2em',[['e','이모지'],['name','이름'],['amt','금액','n'],['day','날짜','d'],['vary','변동','c']])}
+ ${f('remind','며칠 전에 알려줄까요?',S.remind)}<button class="btn alt" data-act="receive" style="width:100%;margin-top:10px">📋 고정지출 코드 넣기</button><button class="btn alt" data-act="ics" style="width:100%;margin-top:10px">📅 폰 캘린더에 알림 넣기</button><p class="mute">파일을 열면 매달 반복 일정과 알림이 캘린더에 들어가요.</p></section>
  <section class="card"><h2>🚩 목표</h2><p class="mute">이모지 · 이름 · 목표 금액 · 언제까지 · 내 몫(%)</p>${listEd('goals','2.6em minmax(0,1fr) 6.5em',[['e','이모지'],['name','이름'],['target','목표 금액','n'],['due','언제까지','m'],['mypct','내 몫 %','d']])}<p class="mute">목표를 바꾸면 공유 코드로 배우자 앱에도 맞춰져요.</p></section>
  <section class="card"><h2>💎 내 자산</h2>${listEd('assets','minmax(0,1fr) 8em',[['name','통장 이름'],['amt','잔액','n']])}</section>
  ${cloudCard()}
@@ -626,6 +630,10 @@ const ACT={
  edit:b=>txModal(S.tx.find(t=>t.id===b.dataset.id)),
  mprev:()=>{UI.ym=addYM(UI.ym,-1);render()},mnext:()=>{UI.ym=addYM(UI.ym,1);render()},
  view:b=>{UI.view=b.dataset.k;render()},
+ fmon:b=>{const f=S.fixed.find(x=>x.id===b.dataset.id),ym=thisYM(),k=ym+'|'+f.id,pk=dstr(nextDue(f.day||1).d).slice(0,7)+f.id;
+  openModal(`<h2>${esc(f.e||'📌')} ${esc(f.name)}</h2><p class="mute">${ymLabel(ym)}에 실제로 나간 금액을 적어요. 기본값은 ${won(num(f.amt))}이에요.</p><input id="fm-v" inputmode="numeric" class="money" value="${comma(fAmt(f))}" style="font:28px Jua,sans-serif;text-align:right"><div class="row" style="margin-top:12px"><button class="btn alt grow" id="fm-paid">${S.paid[pk]?'안 냈어요':'냈어요 ✓'}</button><button class="btn grow" id="fm-ok">저장</button></div>`,m=>{
+   m.querySelector('#fm-ok').addEventListener('click',()=>{S.fmon[k]=num(m.querySelector('#fm-v').value);save();closeModal();render()});
+   m.querySelector('#fm-paid').addEventListener('click',()=>{S.paid[pk]=!S.paid[pk];save();closeModal();render()})})},
  paid:b=>{const k=b.dataset.k;S.paid[k]=!S.paid[k];save();render()},
  char:b=>{S.me.char=b.dataset.k;save();render()},
  addrow:b=>{const k=b.dataset.key;S[k].push(k==='fixed'?{id:uid(),e:'📌',name:'',amt:0,day:25}:k==='goals'?{id:uid(),e:'🎯',name:'',target:0,due:'',split:{[S.me.name]:50,...(S.partnerName?{[S.partnerName]:50}:{})}}:{id:uid(),name:'',amt:0});if(k==='goals')S.goalsAt=new Date().toISOString();save();render();setTimeout(()=>{const ins=document.querySelectorAll(`[data-ed="${k}"][data-k="name"]`);ins[ins.length-1]?.focus()},60)},
@@ -648,6 +656,7 @@ document.addEventListener('input',e=>{const el=e.target;if(el.classList.contains
 document.addEventListener('change',e=>{const el=e.target;
  if(el.dataset.ed){const it=S[el.dataset.ed][+el.dataset.i],k=el.dataset.k;let v=el.value;
   if(k==='mypct'){const p=Math.min(100,Math.max(0,num(v)));it.split={[S.me.name]:p,[S.partnerName||S.partner?.name||'배우자']:100-p}}
+  else if(k==='vary'){it.vary=el.checked;save();render();return}
   else if(['amt','target'].includes(k))it[k]=num(v);else if(k==='day')it[k]=Math.min(31,Math.max(1,num(v)||1));else it[k]=v;
   if(el.dataset.ed==='goals')S.goalsAt=new Date().toISOString();save();return}
  if(el.dataset.set){const k=el.dataset.set;if(k==='name')S.me.name=el.value.trim()||S.me.name;else if(k==='partnerName')S.partnerName=el.value.trim();else S[k]=num(el.value);save();if(['income','saving','living','allowance','livingBudget'].includes(k))render()}});
