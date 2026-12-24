@@ -292,12 +292,15 @@ function vHome(){
  ${promiseCard()}
  ${S.goals.length?`<section class="card"><h2>🚩 목표 퀘스트</h2>${S.goals.map(g=>goalTrack(g,true)).join('')}</section>`:''}
  ${memOnly?'<p class="mute">⚠️ 이 화면에서는 저장이 안 돼요. 앱 주소로 열어 주세요.</p>':''}`}
+const whoOf=f=>f.who||'같이';
 function promiseCard(){
- const P=S.partner,rows=[[S.me.name,S.me.char,S.saving,S.living,fixedSum(S.fixed)]];
- if(P)rows.push([P.name,P.char,P.saving,P.living,P.fixed?fixedSum(P.fixed):null]);
- return `<section class="card"><h2>🤝 우리 약속 (매달)</h2><div class="prom"><span></span><span class="mute">🐷 모을 돈</span><span class="mute">🤝 생활비</span><span class="mute">📌 고정지출</span>
- ${rows.map(r=>`<span class="j">${esc(r[0])}</span><span class="j">${r[2]==null?'?':man(r[2])}</span><span class="j">${r[3]==null?'?':man(r[3])}</span><span class="j">${r[4]==null?'?':man(r[4])}</span>`).join('')}</div>
- ${P?`<p class="mute" style="margin:8px 0 0">${esc(P.name)} 정보: ${esc((P.at||'').slice(0,10))} 공유받음</p>`:'<p class="mute" style="margin:8px 0 0">목표 탭에서 서로 코드를 주고받으면 같이 보여요.</p>'}</section>`}
+ const P=S.partner,rows=[[S.me.name,S.income,S.saving,S.living]];
+ if(P)rows.push([P.name,P.income,P.saving,P.living]);
+ const by={};S.fixed.forEach(f=>{const w=whoOf(f);by[w]=(by[w]||0)+fAmt(f)});
+ return `<section class="card"><h2>🏡 우리집 돈 (매달)</h2><div class="prom"><span></span><span class="mute">💰 월급</span><span class="mute">🐷 모을 돈</span><span class="mute">🤝 생활비</span>
+ ${rows.map(r=>`<span class="j">${esc(r[0])}</span>${r.slice(1).map(v=>`<span class="j">${v==null?'?':man(v)}</span>`).join('')}`).join('')}</div>
+ <div class="hint">📌 우리집 고정지출 <b>${man(fixedSum(S.fixed))}</b><br>${Object.entries(by).map(([w,v])=>`${esc(w)} ${man(v)}`).join(' · ')}</div>
+ <p class="mute" style="margin:8px 0 0">${P?`${esc(P.name)} 정보: ${esc((P.at||'').slice(0,10))} 공유받음 · `:''}🎈 용돈 지출은 서로 안 보여요.</p></section>`}
 
 /* ---------- 기록 ---------- */
 function monthNav(){return `<div class="mnav"><button data-act="mprev" aria-label="이전 달">◀</button><h2 style="margin:0">${ymLabel(UI.ym)}</h2><button data-act="mnext" aria-label="다음 달">▶</button></div>`}
@@ -488,6 +491,11 @@ function parseSms(text){let parts=text.split(/\n\s*\n|(?=\[Web발신\])|(?=\[[^\
  return out}
 
 /* ---------- 분석 ---------- */
+
+function houseLiving(ym){const P=S.partner;if(!P?.livingM?.[ym]||!['all','living'].includes(UI.view))return '';const sum={};
+ txOf(ym).filter(x=>CAT[x.cat]?.b&&potOf(x)==='living').forEach(x=>sum[x.cat]=(sum[x.cat]||0)+x.amt);for(const [c,v] of Object.entries(P.livingM[ym]))sum[c]=(sum[c]||0)+v;
+ const A=Object.entries(sum).sort((a,b)=>b[1]-a[1]),tot=A.reduce((a,x)=>a+x[1],0),max=A[0]?.[1]||1;
+ return `<section class="card"><h2>🏡 우리집 생활비 (둘이 합쳐서)</h2><p class="mute">합계 ${won(tot)} · ${esc(P.name)} 정보 ${esc((P.at||'').slice(0,10))} 기준</p><div class="bars">${A.map(([c,v])=>{const k=CAT[c]||CAT.etc;return `<div class="b"><span class="ico" style="background:${k.c}33">${k.e}</span><div><div class="t"><span>${k.n}</span><span class="j">${man(v)}</span></div><div class="l"><i style="width:${v/max*100}%;background:${k.c}"></i></div></div></div>`}).join('')}</div></section>`}
 function vStat(){const ym=UI.ym,V=UI.view,base=t=>t.cat!=='income'&&(V==='every'||(CAT[t.cat]?.b&&(V==='all'||potOf(t)===V)));
  const L=txOf(ym).filter(base),sum={},prev={},ms={};L.forEach(t=>{sum[t.cat]=(sum[t.cat]||0)+t.amt;const k=t.merchant||CAT[t.cat].n;ms[k]=(ms[k]||0)+t.amt});
  txOf(addYM(ym,-1)).filter(base).forEach(t=>prev[t.cat]=(prev[t.cat]||0)+t.amt);
@@ -499,6 +507,7 @@ function vStat(){const ym=UI.ym,V=UI.view,base=t=>t.cat!=='income'&&(V==='every'
  <section class="card"><h2>어디에 썼나</h2><div class="seg">${[['all','전체'],['living','🏠 생활비'],['mine','🎈 용돈'],['every','+고정·저축']].map(([k,n])=>`<button data-act="view" data-k="${k}" aria-pressed="${V===k}">${n}</button>`).join('')}</div>
  <p class="mute">합계 ${won(tot)}${pt?` · 지난달보다 ${tot>=pt?'▲':'▼'} ${man(Math.abs(tot-pt))}`:''}${inc?` · 들어온 돈 ${man(inc)}`:''}</p>
  <div class="bars">${A.map(([c,v])=>{const k=CAT[c],p=prev[c]||0,dif=v-p;return `<div class="b"><span class="ico" style="background:${k.c}33">${k.e}</span><div><div class="t"><span>${k.n}</span><span class="j">${man(v)} ${p?`<span class="${dif>0?'up':'down'}">${dif>0?'▲':'▼'}${man(Math.abs(dif))}</span>`:''}</span></div><div class="l"><i style="width:${v/max*100}%;background:${k.c}"></i></div></div></div>`}).join('')}</div></section>
+ ${houseLiving(ym)}
  ${TM.length?`<section class="card"><h2>자주 쓴 곳 TOP 5</h2>${TM.map(([n,v],i)=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)"><span>${['🥇','🥈','🥉','4️⃣','5️⃣'][i]} ${esc(n)}</span><span class="j">${man(v)}</span></div>`).join('')}</section>`:''}`}
 
 /* ---------- 목표 ---------- */
@@ -520,10 +529,12 @@ function vGoal(){const P=S.partner,myA=S.assets.reduce((a,x)=>a+num(x.amt),0),pA
  <div class="row"><button class="btn grow" data-act="share">코드 만들기</button><button class="btn alt grow" data-act="receive">받은 코드 넣기</button></div></section>`}
 function mineModal(){openModal(`<h2>✏️ 내가 모은 돈</h2><p class="mute">목표별로 지금까지 내가 모은 돈을 적어요.</p>${S.goals.map(g=>`<label>${esc(g.e)} ${esc(g.name)}<input inputmode="numeric" class="money" data-g="${g.id}" value="${S.mine[g.id]?comma(S.mine[g.id]):''}"></label>`).join('')}
  <button class="btn" id="m-ok" style="width:100%;margin-top:14px">저장</button>`,m=>m.querySelector('#m-ok').addEventListener('click',()=>{m.querySelectorAll('[data-g]').forEach(i=>S.mine[i.dataset.g]=num(i.value));save();closeModal();render()}))}
-const SHOPT=[['promise','🤝 약속 금액 (모을 돈·생활비)'],['fixed','📌 고정지출 목록'],['goals','🚩 목표와 내가 모은 돈'],['assets','💎 내 자산(통장 잔액)']];
-function shareModal(){openModal(`<h2>💌 공유 코드 만들기</h2><p class="mute">무엇을 보낼까요? 지출 기록은 보내지 않아요.</p>${SHOPT.map(([k,l])=>`<label class="row" style="gap:10px"><input type="checkbox" data-o="${k}" checked style="width:22px;min-height:22px">${l}</label>`).join('')}
+const SHOPT=[['promise','💰 월급과 약속 금액 (모을 돈·생활비)'],['fixed','📌 우리집 고정지출 (이번 달 관리비 포함)'],['living','🏠 생활비로 쓴 돈 합계 (분류별, 이번 달·지난달)'],['goals','🚩 목표와 내가 모은 돈'],['assets','💎 내 자산(통장 잔액)']];
+function shareModal(){openModal(`<h2>💌 공유 코드 만들기</h2><p class="mute">무엇을 보낼까요? 🎈 용돈으로 쓴 돈과 하나하나의 지출 기록은 절대 보내지 않아요.</p>${SHOPT.map(([k,l])=>`<label class="row" style="gap:10px"><input type="checkbox" data-o="${k}" checked style="width:22px;min-height:22px">${l}</label>`).join('')}
  <button class="btn pink" id="s-ok" style="width:100%;margin-top:14px">동의하고 코드 만들기</button><div id="s-out"></div>`,m=>m.querySelector('#s-ok').addEventListener('click',()=>{const o={t:'share',name:S.me.name,char:S.me.char,at:new Date().toISOString()},on=k=>m.querySelector(`[data-o="${k}"]`).checked;
-  if(on('promise')){o.saving=S.saving;o.living=S.living}if(on('fixed'))o.fixed=S.fixed.map(({name,amt,day,e})=>({name,amt,day,e}));
+  if(on('promise')){o.income=S.income;o.saving=S.saving;o.living=S.living}
+  if(on('fixed')){if(!S.fixedAt){touchFixed();save()}o.fixed=S.fixed.map(({id,name,amt,day,e,vary,who})=>({id,name,amt,day,e,vary,who}));o.fixedAt=S.fixedAt;const ym=thisYM();o.fmonN={};S.fixed.forEach(f=>{const v=S.fmon[ym+'|'+f.id];if(v!=null)o.fmonN[f.name]=v});o.fmonYM=ym;o.fmonAt=S.fmonAt||''}
+  if(on('living')){o.livingM={};for(const ym of [thisYM(),addYM(thisYM(),-1)]){const t={};txOf(ym).filter(x=>CAT[x.cat]?.b&&potOf(x)==='living').forEach(x=>t[x.cat]=(t[x.cat]||0)+x.amt);o.livingM[ym]=t}}
   if(on('goals')){o.mine=S.mine;o.goals=S.goals;o.goalsAt=S.goalsAt}if(on('assets'))o.assets=S.assets.map(({name,amt})=>({name,amt}));
   showCode(m.querySelector('#s-out'),enc(o),'태안살자 공유 코드예요. 앱의 목표 탭 > 받은 코드 넣기에 붙여넣어 줘!')}))}
 function showCode(box,code,msg){box.innerHTML=`<textarea class="code" readonly id="c-txt">${esc(code)}</textarea><div class="row" style="margin-top:8px"><button class="btn grow" id="c-copy">복사하기</button>${navigator.share?'<button class="btn alt grow" id="c-share">보내기</button>':''}</div><p class="mute" id="c-msg">복사해서 카톡으로 보내 주세요.</p>`;
@@ -533,25 +544,31 @@ function receiveModal(){openModal(`<h2>📨 받은 코드 넣기</h2><textarea i
   if(!o){out.innerHTML='<p class="mute">코드를 읽지 못했어요. 전체를 다시 붙여넣어 주세요.</p>';return}
   if(o.t==='backup'){out.innerHTML='<p class="mute">백업 코드예요. 설정 > 백업에서 넣어 주세요.</p>';return}
   if(o.t==='fixed'){out.innerHTML=`<div class="hint">고정지출 ${o.items.length}개<br>${o.items.map(f=>esc(f.e+' '+f.name+' '+man(f.amt)+(f.vary?' (매달 바뀜)':''))).join('<br>')}</div><p class="mute">이름이 같은 항목은 금액만 바뀌고, 없는 항목은 새로 들어가요.</p><button class="btn pink" id="r-fx" style="width:100%">내 고정지출에 넣기</button>`;
-   out.querySelector('#r-fx').addEventListener('click',()=>{let a=0,u=0;o.items.forEach(f=>{const e=S.fixed.find(x=>[f.name,...(f.was||[])].some(n=>norm(n)===norm(x.name)));if(e){Object.assign(e,{name:f.name,amt:f.amt,day:f.day||e.day,e:f.e||e.e,vary:!!f.vary});u++}else{S.fixed.push({id:uid(),e:f.e||'📌',name:f.name,amt:f.amt,day:f.day||25,vary:!!f.vary});a++}});save();closeModal();render();toast(`새로 ${a}개, 바뀐 것 ${u}개 넣었어요!`)});return}
+   out.querySelector('#r-fx').addEventListener('click',()=>{let a=0,u=0;o.items.forEach(f=>{const e=S.fixed.find(x=>[f.name,...(f.was||[])].some(n=>norm(n)===norm(x.name)));if(e){Object.assign(e,{name:f.name,amt:f.amt,day:f.day||e.day,e:f.e||e.e,vary:!!f.vary});u++}else{S.fixed.push({id:uid(),e:f.e||'📌',name:f.name,amt:f.amt,day:f.day||25,vary:!!f.vary});a++}});touchFixed();save();closeModal();render();toast(`새로 ${a}개, 바뀐 것 ${u}개 넣었어요!`)});return}
   if(o.t==='setup'){out.innerHTML='<p class="mute">시작 코드예요. 설정 > 시작 코드 다시 넣기에서 써 주세요.</p>';return}
   if(o.name===S.me.name){out.innerHTML='<p class="mute">내가 만든 코드예요. 상대방 코드를 넣어 주세요.</p>';return}
-  const L=[];if(o.saving!=null)L.push(`🤝 약속: 모을 돈 ${man(o.saving)}, 생활비 ${man(o.living)}`);if(o.fixed)L.push(`📌 고정지출 ${o.fixed.length}개 (${man(fixedSum(o.fixed))})`);if(o.goals)L.push(`🚩 목표 ${o.goals.length}개와 모은 돈`);if(o.assets)L.push(`💎 자산 ${o.assets.length}개 (${man(o.assets.reduce((a,x)=>a+num(x.amt),0))})`);
+  const L=[];if(o.saving!=null)L.push(`💰 월급 ${o.income!=null?man(o.income):'?'} · 모을 돈 ${man(o.saving)} · 생활비 ${man(o.living)}`);if(o.fixed)L.push(`📌 우리집 고정지출 ${o.fixed.length}개 (${man(fixedSum(o.fixed))})${o.fixedAt&&(o.fixedAt>(S.fixedAt||''))?' → 내 목록을 이걸로 맞춰요':o.fixedAt===S.fixedAt?' (이미 같아요)':' (내 목록이 더 최신이라 그대로 둬요)'}`);if(o.livingM)L.push(`🏠 생활비 합계 ${man(Object.values(o.livingM[thisYM()]||{}).reduce((a,b)=>a+b,0))} (이번 달)`);if(o.goals)L.push(`🚩 목표 ${o.goals.length}개와 모은 돈`);if(o.assets)L.push(`💎 자산 ${o.assets.length}개 (${man(o.assets.reduce((a,x)=>a+num(x.amt),0))})`);
   out.innerHTML=`<div class="hint"><b>${esc(o.name)}</b>님이 보낸 정보 (${esc((o.at||'').slice(0,10))})<br>${L.map(esc).join('<br>')}</div><button class="btn pink" id="r-ok" style="width:100%;margin-top:10px">내 앱에 반영하기</button>`;
   out.querySelector('#r-ok').addEventListener('click',()=>{const P=S.partner&&S.partner.name===o.name?S.partner:{name:o.name};P.name=o.name;P.char=o.char;P.at=o.at;
-   for(const k of ['saving','living','fixed','mine','assets'])if(o[k]!==undefined)P[k]=o[k];
+   for(const k of ['income','saving','living','mine','assets','livingM'])if(o[k]!==undefined)P[k]=o[k];delete P.fixed;
+   if(o.fixed&&o.fixedAt&&o.fixedAt>(S.fixedAt||'')){S.fixed=o.fixed.map(f=>{const mine=S.fixed.find(x=>norm(x.name)===norm(f.name));return {...f,id:mine?.id||f.id||uid()}});S.fixedAt=o.fixedAt}
+   if(o.fmonN&&(o.fmonAt||'')>(S.fmonAt||'')){for(const [n,v] of Object.entries(o.fmonN)){const f=S.fixed.find(x=>norm(x.name)===norm(n));if(f)S.fmon[o.fmonYM+'|'+f.id]=v}S.fmonAt=o.fmonAt}
    if(o.goals&&(o.goalsAt||'')>(S.goalsAt||'')){S.goals=o.goals;S.goalsAt=o.goalsAt}
    S.partner=P;if(!S.partnerName)S.partnerName=o.name;save();closeModal();render();toast(o.name+'님 정보를 반영했어요!')})}))}
 
 /* ---------- 설정 ---------- */
+
+function fixedEd(){return `<div>${S.fixed.map((f,i)=>`<div style="border-bottom:1px dashed var(--line);padding:4px 0 6px"><div class="lrow" style="grid-template-columns:2.4em minmax(0,1fr) 6.5em 40px"><input aria-label="이모지" data-ed="fixed" data-i="${i}" data-k="e" value="${esc(f.e||'')}"><input aria-label="이름" placeholder="이름" data-ed="fixed" data-i="${i}" data-k="name" value="${esc(f.name)}"><input aria-label="금액" placeholder="금액" inputmode="numeric" class="money" data-ed="fixed" data-i="${i}" data-k="amt" value="${f.amt?comma(f.amt):''}"><button class="x" data-act="delrow" data-key="fixed" data-i="${i}" aria-label="삭제">✕</button></div>
+ <div class="row wrap" style="gap:10px"><label class="mute row" style="gap:4px;margin:0">매달<input aria-label="날짜" inputmode="numeric" data-ed="fixed" data-i="${i}" data-k="day" value="${f.day||''}" style="width:3.4em;min-height:38px;padding:4px 6px">일</label><button class="chip" data-act="who" data-i="${i}" style="margin:0">👤 ${esc(whoOf(f))}</button><label class="mute row" style="gap:6px;margin:0"><input type="checkbox" data-ed="fixed" data-i="${i}" data-k="vary" ${f.vary?'checked':''} style="width:22px;min-height:22px">매달 바뀜</label></div></div>`).join('')}<button class="btn alt sm" data-act="addrow" data-key="fixed" style="margin-top:8px">+ 추가</button></div>`}
+const touchFixed=()=>{S.fixedAt=new Date().toISOString()};
 function listEd(key,cols,F){return `<div>${S[key].map((it,i)=>`<div class="lrow" style="grid-template-columns:${cols} 40px">${F.map(([k,l,tp])=>`<input aria-label="${l}" placeholder="${l}" data-ed="${key}" data-i="${i}" data-k="${k}" ${tp==='n'?'inputmode="numeric" class="money"':tp==='d'?'inputmode="numeric"':tp==='m'?'type="month"':tp==='c'?`type="checkbox" ${it[k]?'checked':''} style="width:24px;min-height:24px;justify-self:center"`:''} value="${esc(k==='mypct'?(it.split?.[S.me.name]??50):tp==='n'?(it[k]?comma(it[k]):''):it[k]??'')}">`).join('')}<button class="x" data-act="delrow" data-key="${key}" data-i="${i}" aria-label="삭제">✕</button></div>`).join('')}<button class="btn alt sm" data-act="addrow" data-key="${key}" style="margin-top:6px">+ 추가</button></div>`}
-function vSet(){const left=S.income-fixedSum(S.fixed)-S.saving-S.living;
+function vSet(){const myFx=S.fixed.reduce((t,f)=>t+(whoOf(f)===S.me.name?fAmt(f):whoOf(f)==='같이'?fAmt(f)/2:0),0),left=S.income-myFx-S.saving-S.living;
  const f=(k,l,v,n=1)=>`<label>${l}<input data-set="${k}" ${n?'inputmode="numeric" class="money"':''} value="${esc(n?(v?comma(v):''):v)}"></label>`;
  return `<section class="card" style="margin-top:16px"><h2>🙂 나</h2>${f('name','내 이름',S.me.name,0)}${f('partnerName','배우자 이름',S.partnerName,0)}
  <p class="mute" style="margin-top:10px">캐릭터</p><div class="pick">${Object.keys(CH).map(k=>`<button data-act="char" data-k="${k}" aria-pressed="${k===ck(S.me.char)}">${charSVG(k,'happy','')}</button>`).join('')}</div></section>
  <section class="card"><h2>💸 매달 돈 계획</h2>${f('income','월 실수령액',S.income)}${f('saving','🐷 내가 모을 돈',S.saving)}${f('living','🤝 생활비로 보탤 돈',S.living)}${f('allowance','🎈 내 용돈 (커피·모임·경조사)',S.allowance)}${f('livingBudget','🏠 한 달 생활비 예산 (장보기·외식·아이 등)',S.livingBudget)}
- <div class="hint">월급 ${man(S.income)} − 고정지출 ${man(fixedSum(S.fixed))} − 모을 돈 ${man(S.saving)} − 생활비 ${man(S.living)} = <b>${man(left)}</b> 남아요.<br>${left<S.allowance?'⚠️ 용돈이 남는 돈보다 많아요. 같이 조정해 봐요.':'✓ 용돈을 이 안에서 정하면 돼요.'}</div></section>
- <section class="card"><h2>📌 고정지출</h2><p class="mute">이모지 · 이름 · 금액 · 매달 며칠 · 변동(매달 금액이 바뀌면 체크)</p>${listEd('fixed','2.4em minmax(0,1fr) 6em 2.8em 2.2em',[['e','이모지'],['name','이름'],['amt','금액','n'],['day','날짜','d'],['vary','변동','c']])}
+ <div class="hint">월급 ${man(S.income)} − 내 몫 고정지출 ${man(myFx)} − 모을 돈 ${man(S.saving)} − 생활비 ${man(S.living)} = <b>${man(left)}</b> 남아요.<br>${left<S.allowance?'⚠️ 용돈이 남는 돈보다 많아요. 같이 조정해 봐요.':'✓ 용돈을 이 안에서 정하면 돼요.'}</div></section>
+ <section class="card"><h2>📌 우리집 고정지출</h2><p class="mute">우리집 고정지출은 두 사람 앱에 같은 목록으로 공유돼요. 👤를 눌러 누가 내는지 바꿔요.</p>${fixedEd()}
  ${f('remind','며칠 전에 알려줄까요?',S.remind)}<button class="btn alt" data-act="receive" style="width:100%;margin-top:10px">📋 고정지출 코드 넣기</button><button class="btn alt" data-act="ics" style="width:100%;margin-top:10px">📅 폰 캘린더에 알림 넣기</button><p class="mute">파일을 열면 매달 반복 일정과 알림이 캘린더에 들어가요.</p></section>
  <section class="card"><h2>🚩 목표</h2><p class="mute">이모지 · 이름 · 목표 금액 · 언제까지 · 내 몫(%)</p>${listEd('goals','2.6em minmax(0,1fr) 6.5em',[['e','이모지'],['name','이름'],['target','목표 금액','n'],['due','언제까지','m'],['mypct','내 몫 %','d']])}<p class="mute">목표를 바꾸면 공유 코드로 배우자 앱에도 맞춰져요.</p></section>
  <section class="card"><h2>💎 내 자산</h2>${listEd('assets','minmax(0,1fr) 8em',[['name','통장 이름'],['amt','잔액','n']])}</section>
@@ -632,12 +649,13 @@ const ACT={
  view:b=>{UI.view=b.dataset.k;render()},
  fmon:b=>{const f=S.fixed.find(x=>x.id===b.dataset.id),ym=thisYM(),k=ym+'|'+f.id,pk=dstr(nextDue(f.day||1).d).slice(0,7)+f.id;
   openModal(`<h2>${esc(f.e||'📌')} ${esc(f.name)}</h2><p class="mute">${ymLabel(ym)}에 실제로 나간 금액을 적어요. 기본값은 ${won(num(f.amt))}이에요.</p><input id="fm-v" inputmode="numeric" class="money" value="${comma(fAmt(f))}" style="font:28px Jua,sans-serif;text-align:right"><div class="row" style="margin-top:12px"><button class="btn alt grow" id="fm-paid">${S.paid[pk]?'안 냈어요':'냈어요 ✓'}</button><button class="btn grow" id="fm-ok">저장</button></div>`,m=>{
-   m.querySelector('#fm-ok').addEventListener('click',()=>{S.fmon[k]=num(m.querySelector('#fm-v').value);save();closeModal();render()});
+   m.querySelector('#fm-ok').addEventListener('click',()=>{S.fmon[k]=num(m.querySelector('#fm-v').value);S.fmonAt=new Date().toISOString();save();closeModal();render()});
    m.querySelector('#fm-paid').addEventListener('click',()=>{S.paid[pk]=!S.paid[pk];save();closeModal();render()})})},
+ who:b=>{const f=S.fixed[+b.dataset.i],W=['같이',S.me.name,S.partnerName||S.partner?.name||'배우자'];f.who=W[(W.indexOf(whoOf(f))+1)%W.length];touchFixed();save();render()},
  paid:b=>{const k=b.dataset.k;S.paid[k]=!S.paid[k];save();render()},
  char:b=>{S.me.char=b.dataset.k;save();render()},
- addrow:b=>{const k=b.dataset.key;S[k].push(k==='fixed'?{id:uid(),e:'📌',name:'',amt:0,day:25}:k==='goals'?{id:uid(),e:'🎯',name:'',target:0,due:'',split:{[S.me.name]:50,...(S.partnerName?{[S.partnerName]:50}:{})}}:{id:uid(),name:'',amt:0});if(k==='goals')S.goalsAt=new Date().toISOString();save();render();setTimeout(()=>{const ins=document.querySelectorAll(`[data-ed="${k}"][data-k="name"]`);ins[ins.length-1]?.focus()},60)},
- delrow:b=>{const k=b.dataset.key;S[k].splice(+b.dataset.i,1);if(k==='goals')S.goalsAt=new Date().toISOString();save();render()},
+ addrow:b=>{const k=b.dataset.key;if(k==='fixed')touchFixed();S[k].push(k==='fixed'?{id:uid(),e:'📌',name:'',amt:0,day:25}:k==='goals'?{id:uid(),e:'🎯',name:'',target:0,due:'',split:{[S.me.name]:50,...(S.partnerName?{[S.partnerName]:50}:{})}}:{id:uid(),name:'',amt:0});if(k==='goals')S.goalsAt=new Date().toISOString();save();render();setTimeout(()=>{const ins=document.querySelectorAll(`[data-ed="${k}"][data-k="name"]`);ins[ins.length-1]?.focus()},60)},
+ delrow:b=>{const k=b.dataset.key;S[k].splice(+b.dataset.i,1);if(k==='goals')S.goalsAt=new Date().toISOString();if(k==='fixed')touchFixed();save();render()},
  ics:()=>{if(!S.fixed.length)return toast('고정지출을 먼저 넣어 주세요');download('donmoa-fixed.ics',ics(),'text/calendar')},
  bfile:()=>backupFile(),
  clon:()=>{const a=$('#cl-pw').value,b=$('#cl-pw2').value;if(a.length<6){$('#cl-msg').textContent='비밀번호는 6자 이상이에요.';return}if(a!==b){$('#cl-msg').textContent='두 비밀번호가 달라요.';return}$('#cl-msg').textContent='준비 중…';cloudOn(a)},
@@ -656,9 +674,9 @@ document.addEventListener('input',e=>{const el=e.target;if(el.classList.contains
 document.addEventListener('change',e=>{const el=e.target;
  if(el.dataset.ed){const it=S[el.dataset.ed][+el.dataset.i],k=el.dataset.k;let v=el.value;
   if(k==='mypct'){const p=Math.min(100,Math.max(0,num(v)));it.split={[S.me.name]:p,[S.partnerName||S.partner?.name||'배우자']:100-p}}
-  else if(k==='vary'){it.vary=el.checked;save();render();return}
+  else if(k==='vary'){it.vary=el.checked;touchFixed();save();render();return}
   else if(['amt','target'].includes(k))it[k]=num(v);else if(k==='day')it[k]=Math.min(31,Math.max(1,num(v)||1));else it[k]=v;
-  if(el.dataset.ed==='goals')S.goalsAt=new Date().toISOString();save();return}
+  if(el.dataset.ed==='goals')S.goalsAt=new Date().toISOString();if(el.dataset.ed==='fixed')touchFixed();save();return}
  if(el.dataset.set){const k=el.dataset.set;if(k==='name')S.me.name=el.value.trim()||S.me.name;else if(k==='partnerName')S.partnerName=el.value.trim();else S[k]=num(el.value);save();if(['income','saving','living','allowance','livingBudget'].includes(k))render()}});
 render();cloudBoot();
 }
